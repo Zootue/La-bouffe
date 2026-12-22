@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>La bouffe</title>
+<meta name="description" content="Grocery list sorted by store section, with a cost report.">
+<meta name="theme-color" content="#1F4A33">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="La bouffe">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><h1>La bouffe</h1><button class="sync" id="sync" aria-live="polite"></button></div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-view="list" aria-selected="true">List</button>
+      <button role="tab" data-view="report" aria-selected="false">Cost report</button>
+      <button role="tab" data-view="stores" aria-selected="false">Stores</button>
+    </nav>
+    <div class="banner" id="banner" hidden></div>
+  </header>
+
+  <section id="view-list">
+    <form class="add" id="addForm" autocomplete="off">
+      <input id="addName" placeholder="Add an item, e.g. 2 avocados" aria-label="Item name" enterkeyhint="done">
+      <button type="button" class="btn icon" id="addCam" aria-label="Read a price with the camera">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+      </button>
+      <button class="btn primary">Add</button>
+    </form>
+    <input type="file" id="camInput" accept="image/*" capture="environment" hidden>
+    <div id="addScan"></div>
+    <div class="hint" id="addHint"></div>
+    <div class="chips" id="storeChips"></div>
+    <div id="listBody"></div>
+  </section>
+
+  <section id="view-report" hidden>
+    <div class="seg" id="periodSeg">
+      <button data-period="day">Daily</button>
+      <button data-period="week">Weekly</button>
+      <button data-period="month">Monthly</button>
+    </div>
+    <div class="pnav">
+      <button class="btn icon" id="prevP" aria-label="Previous period">‹</button>
+      <div class="lbl" id="pLabel"></div>
+      <button class="btn icon" id="nextP" aria-label="Next period">›</button>
+    </div>
+    <div id="reportBody"></div>
+  </section>
+
+  <section id="view-stores" hidden>
+    <form class="add" id="storeForm" autocomplete="off">
+      <input id="storeName" placeholder="Store name" aria-label="Store name">
+      <button class="btn primary">Add store</button>
+    </form>
+    <div id="storesBody"></div>
+    <div class="card pad">
+      <label class="fld">Weeks in the weekly report start on
+        <select id="weekStart"><option value="0">Sunday</option><option value="1">Monday</option></select>
+      </label>
+    </div>
+    <div class="card pad" id="account"></div>
+  </section>
+</div>
+
+<div class="cartbar" id="cartbar" hidden><div class="in">
+  <div class="sum" id="cartSum"></div>
+  <button class="btn primary" id="finishBtn">Finish trip</button>
+</div></div>
+
+<div class="scrim" id="itemSheet" hidden><form class="sheet" role="dialog" aria-modal="true" aria-labelledby="isTitle" autocomplete="off">
+  <h2 id="isTitle">Edit item</h2>
+  <label class="fld">Item<input id="isName"></label>
+  <div class="grid2">
+    <label class="fld">Quantity<input id="isQty" type="number" min="0" step="any" inputmode="decimal"></label>
+    <label class="fld">Price per unit ($)<input id="isPrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="—"></label>
+  </div>
+  <button type="button" class="btn" id="isCam" style="margin-top:10px">Read price with camera</button>
+  <div id="isScan"></div>
+  <label class="fld">Store section<select id="isCat"></select></label>
+  <div class="mini" id="isCatNote"></div>
+  <div class="fld">Buy at</div>
+  <div class="togs" id="isStores"></div>
+  <div class="mini" id="isStoresNote"></div>
+  <div class="foot">
+    <button type="button" class="btn danger" id="isDel">Delete</button><span class="sp"></span>
+    <button type="button" class="btn ghost" data-close>Cancel</button>
+    <button class="btn primary">Save</button>
+  </div>
+</form></div>
+
+<div class="scrim" id="tripSheet" hidden><form class="sheet" role="dialog" aria-modal="true" aria-labelledby="tsTitle">
+  <h2 id="tsTitle">Finish trip</h2>
+  <div class="mini">Checked items are recorded as purchases and appear in your cost report.</div>
+  <div class="grid2">
+    <label class="fld">Store<select id="tsStore"></select></label>
+    <label class="fld">Date<input id="tsDate" type="date" required></label>
+  </div>
+  <div id="tsList" style="margin-top:12px"></div>
+  <label class="check"><input type="checkbox" id="tsKeep"> Keep these items on my list for next time (they will be unchecked)</label>
+  <div class="foot"><span class="sp"></span>
+    <button type="button" class="btn ghost" data-close>Cancel</button>
+    <button class="btn primary">Record purchase</button>
+  </div>
+</form></div>
+
+<div class="scrim" id="purSheet" hidden><form class="sheet" role="dialog" aria-modal="true" aria-labelledby="psTitle" autocomplete="off">
+  <h2 id="psTitle">Edit purchase</h2>
+  <label class="fld">Item<input id="psName"></label>
+  <div class="grid2">
+    <label class="fld">Quantity<input id="psQty" type="number" min="0" step="any" inputmode="decimal"></label>
+    <label class="fld">Price per unit ($)<input id="psPrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="—"></label>
+  </div>
+  <div class="grid2">
+    <label class="fld">Store<select id="psStore"></select></label>
+    <label class="fld">Date<input id="psDate" type="date" required></label>
+  </div>
+  <label class="fld">Store section<select id="psCat"></select></label>
+  <div class="foot">
+    <button type="button" class="btn danger" id="psDel">Delete</button><span class="sp"></span>
+    <button type="button" class="btn ghost" data-close>Cancel</button>
+    <button class="btn primary">Save</button>
+  </div>
+</form></div>
+
+<div class="scrim" id="signSheet" hidden><form class="sheet" role="dialog" aria-modal="true" aria-labelledby="sgTitle">
+  <h2 id="sgTitle">Sign in</h2>
+  <div class="mini">Your passcode connects this phone to your Google Sheet.</div>
+  <label class="fld">Passcode<input id="sgPass" type="password" autocomplete="current-password" required></label>
+  <div class="mini bad" id="sgMsg" role="alert"></div>
+  <div class="foot"><span class="sp"></span>
+    <button type="button" class="btn ghost" data-close>Not now</button>
+    <button class="btn primary" id="sgBtn">Sign in</button>
+  </div>
+</form></div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="config.js"></script>
+<script src="sections.js"></script>
+<script src="price-reader.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
