@@ -342,7 +342,9 @@ var trip = [];
 $('finishBtn').onclick = function () {
   trip = visible().filter(function (i) { return i.inCart; }); if (!trip.length) return;
   var tags = {}; trip.forEach(function (i) { i.storeIds.filter(store).forEach(function (s) { tags[s] = 1; }); }); tags = Object.keys(tags);
-  $('tsStore').innerHTML = storeOptions(filter || (tags.length === 1 ? tags[0] : ''));
+  // Ask for the store when it isn't clear, so a trip is never saved as "No store" by accident.
+  var known = filter || (tags.length === 1 ? tags[0] : '');
+  $('tsStore').innerHTML = storeOptions(known, 'Choose a store…') + '<option value="none"' + (stores().length ? '' : ' selected') + '>No store</option>';
   $('tsDate').value = ymd(new Date()); $('tsKeep').checked = false;
   var none = trip.filter(function (i) { return i.price == null; }).length;
   $('tsList').innerHTML = '<table><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Total</th></tr></thead><tbody>' +
