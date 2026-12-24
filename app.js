@@ -267,11 +267,12 @@ function renderList() {
     html += '<div class="section"><div class="aisle"><h2>' + esc(sec) + '</h2><span class="meta">' + plural(g.length, 'item') + (priced.length ? ' · <span class="mono">' + money(sum(priced, cents)) + '</span>' : '') + '</span></div><div class="rows">';
     g.forEach(function (it) {
       var tags = it.storeIds.map(store).filter(Boolean), id = esc(it.id), many = it.qty !== 1, pic = photoUrl(it.id);
+      var labels = tags.length ? tags.map(function (t) { return t.name; }) : all.length ? ['All Stores'] : [];
       html += '<div class="row' + (it.inCart ? ' done' : '') + (pic ? ' pic' : '') + '">' +
         '<button class="cb" role="checkbox" aria-checked="' + !!it.inCart + '" aria-label="In cart: ' + esc(it.name) + '" data-toggle="' + id + '"><i>' + (it.inCart ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><path d="M5 12l5 5 9-10"/></svg>' : '') + '</i></button>' +
         (pic ? '<button class="thumb" data-photo="' + id + '" aria-label="Photo of ' + esc(it.name) + '"><img src="' + pic + '" alt="" decoding="sync"></button>' : '') +
         '<button class="rowmain" data-edit="' + id + '"><div class="nm">' + esc(it.name) + (many ? ' <span>× ' + qtyTxt(it.qty) + '</span>' : '') + '</div>' +
-        (tags.length || (many && it.price != null) ? '<div class="sub">' + tags.map(function (t) { return '<span class="stag">' + esc(t.name) + '</span>'; }).join('') + (many && it.price != null ? '<span>' + money(it.price * 100) + ' each</span>' : '') + '</div>' : '') + '</button>' +
+        (labels.length || (many && it.price != null) ? '<div class="sub">' + labels.map(function (t) { return '<span class="stag">' + esc(t) + '</span>'; }).join('') + (many && it.price != null ? '<span>' + money(it.price * 100) + ' each</span>' : '') + '</div>' : '') + '</button>' +
         '<button class="ptag' + (it.price == null ? ' none' : '') + '" data-edit="' + id + '" data-price aria-label="Price for ' + esc(it.name) + '">' + (it.price == null ? '+ price' : money(cents(it))) + '</button></div>';
     });
     html += '</div></div>';
@@ -398,7 +399,7 @@ function openItem(id, price) {
 function renderPicked() {
   var all = stores();
   $('isStores').innerHTML = all.map(function (s) { return '<button type="button" class="chip" data-sid="' + esc(s.id) + '" aria-pressed="' + (picked.indexOf(s.id) >= 0) + '">' + esc(s.name) + '</button>'; }).join('');
-  $('isStoresNote').textContent = !all.length ? 'Add stores on the Stores tab to tag this item.' : picked.length ? '' : 'No store tagged: shows under every store.';
+  $('isStoresNote').textContent = !all.length ? 'Add stores on the Stores tab to tag this item.' : picked.length ? '' : 'No store selected: marked All Stores and shown under every store.';
 }
 $('isStores').onclick = function (e) {
   var b = e.target.closest('[data-sid]'); if (!b) return;
