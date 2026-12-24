@@ -1,5 +1,15 @@
 // Store sections, in list order, and the words that sort an item into one.
 var SECTIONS = ["Produce","Bakery","Deli","Meat & Seafood","Dairy & Eggs","Frozen","Pantry & Canned","Breakfast & Cereal","Baking & Cooking","Condiments & Spices","Snacks","Beverages","Household & Cleaning","Personal Care","Health & Pharmacy","Baby","Pet","Other"];
+// Stores with their own walking order, by store id (the id stays the same if the store is renamed).
+// Used when that store is picked on the List tab. Every other store uses the order above.
+var STORE_SECTIONS = {
+  // Walmart Plano
+  smwa24xg7ip7c: ["Health & Pharmacy","Personal Care","Other","Pet","Household & Cleaning","Baby","Beverages","Dairy & Eggs","Snacks","Breakfast & Cereal","Condiments & Spices","Baking & Cooking","Pantry & Canned","Meat & Seafood","Frozen","Deli","Produce","Bakery"]
+};
+function sectionOrder(storeId) {
+  var own = STORE_SECTIONS[storeId] || [];
+  return own.concat(SECTIONS.filter(function (s) { return own.indexOf(s) < 0; })); // never drop a section
+}
 var SECTION_WORDS = {
   "Produce":"apple,banana,orange,lemon,lime,grape,strawberry,strawberries,blueberry,blueberries,raspberry,raspberries,blackberry,blackberries,berries,avocado,tomato,potato,sweet potato,onion,green onion,garlic,ginger,lettuce,romaine,spinach,kale,arugula,cabbage,carrot,celery,cucumber,bell pepper,jalapeno,peppers,broccoli,cauliflower,zucchini,squash,mushroom,corn on the cob,cilantro,parsley,basil,mint,salad mix,peach,pear,plum,mango,pineapple,watermelon,melon,cantaloupe,cherry,cherries,kiwi,asparagus,green beans,brussels sprouts,radish,beet,okra,grapefruit,clementine,tangerine,nectarine,fresh herbs,produce",
   "Bakery":"bread,bagel,bun,hamburger buns,hot dog buns,roll,dinner rolls,tortilla,croissant,muffin,english muffin,donut,doughnut,cake,pie,baguette,pita,naan,sourdough,cupcake",

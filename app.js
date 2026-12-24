@@ -259,7 +259,7 @@ function renderList() {
       : '<div class="blank"><h3>Your list is empty</h3>Type an item above and press Add. It goes into its store section by itself. Tap an item to change its section, quantity, price or stores, or add a photo.</div>';
     return;
   }
-  SECTIONS.forEach(function (sec) {
+  sectionOrder(filter).forEach(function (sec) {
     var g = items.filter(function (i) { return sectionOf(i) === sec; });
     if (!g.length) return;
     g.sort(function (a, b) { return (a.inCart ? 1 : 0) - (b.inCart ? 1 : 0) || a.created - b.created; });

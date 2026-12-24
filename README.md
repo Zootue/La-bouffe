@@ -3,7 +3,7 @@
 Grocery list sorted by store section, tagged by store, with prices (typed or read by camera)
 and a daily, weekly or monthly cost report.
 
-- **App:** `index.html`, `app.css`, `app.js`; `sections.js` (which words go in which store section);
+- **App:** `index.html`, `app.css`, `app.js`; `sections.js` (which words go in which store section, and the section order for each store);
   `price-reader.js` and `ocr/` (reads price tags on the phone; price-tag photos are never uploaded);
   `photos.js` (item photos: shrinks them and keeps them on the phone); `sw.js` (opens with no signal).
 - **Data:** the Google Sheet "La bouffe Data", through the Apps Script in `apps-script/Code.gs`.
