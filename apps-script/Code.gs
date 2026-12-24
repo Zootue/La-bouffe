@@ -5,6 +5,7 @@
  * The app (GitHub Pages) sends it POST requests:
  *   { action: 'login', passcode }        -> { token, expires }
  *   { action: 'sync', token, ops: [...] } -> saves the changes, returns all data
+ *   { action: 'photos', token, put: [{ id, updated, data }], del: [ids], get: [ids] } -> { photos }
  *   { action: 'signOutAll', token }      -> every device must sign in again
  *
  * ops: [{ t: 'items'|'stores'|'purchases'|'sections'|'settings', id, v: record }]
@@ -78,6 +79,7 @@ function doPost(e) {
     if (req.action === 'login') out = login(String(req.passcode || ''));
     else if (!checkToken(req.token)) out = { ok: false, error: 'signin' };
     else if (req.action === 'sync') out = sync(req.ops || []);
+    else if (req.action === 'photos') out = photos(req);
     else if (req.action === 'signOutAll') { clearTokens(); out = { ok: true }; }
     else out = { ok: false, error: 'Unknown action' };
   } catch (err) {
@@ -284,7 +286,77 @@ function sync(ops) {
     SpreadsheetApp.flush();
     var data = {};
     Object.keys(TABS).forEach(function (t) { data[t] = tables[t].records.map(function (rec) { return FROM_ROW[t](rec.v); }); });
-    return { ok: true, data: data };
+    return { ok: true, data: data, photos: photoIndex(tables.items) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ---------------- item photos: one small JPEG per item, as text in one cell ---------------- */
+
+var PHOTO_COLS = ['item_id', 'updated', 'photo'];
+
+function PhotoTab() {
+  var book = SpreadsheetApp.getActiveSpreadsheet(), sh = book.getSheetByName('Photos');
+  if (!sh) {
+    sh = book.insertSheet('Photos');
+    sh.getRange(1, 1, 1, 3).setValues([PHOTO_COLS]);
+    sh.setFrozenRows(1);
+  }
+  var head = sh.getRange(1, 1, 1, 3).getValues()[0].map(function (h) { return String(h).trim(); });
+  if (head.join() !== PHOTO_COLS.join()) throw new Error('The "Photos" tab must start with the columns item_id, updated, photo.');
+  this.sh = sh;
+  this.read();
+}
+PhotoTab.prototype.read = function () { // the pictures themselves are only read when a phone asks for them
+  var last = this.sh.getLastRow(), rows = last > 1 ? this.sh.getRange(2, 1, last - 1, 2).getValues() : [];
+  this.rows = rows.map(function (r, i) { return { row: i + 2, id: str(r[0]).trim(), updated: num(r[1]) || 0 }; }).filter(function (r) { return r.id; });
+};
+PhotoTab.prototype.find = function (id) { return this.rows.filter(function (r) { return r.id === id; })[0]; };
+PhotoTab.prototype.removeWhere = function (test) {
+  var self = this, gone = this.rows.filter(test).reverse(); // bottom up
+  gone.forEach(function (r) {
+    if (self.sh.getMaxRows() <= 2) self.sh.insertRowsAfter(self.sh.getMaxRows(), 1);
+    self.sh.deleteRow(r.row);
+  });
+  if (gone.length) this.read();
+};
+PhotoTab.prototype.save = function (p) {
+  var had = this.find(p.id), row = had ? had.row : this.sh.getLastRow() + 1;
+  if (row > this.sh.getMaxRows()) this.sh.insertRowsAfter(this.sh.getMaxRows(), 1);
+  var range = this.sh.getRange(row, 1, 1, 3);
+  range.setNumberFormats([['@', '0', '@']]);
+  range.setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+  range.setValues([[p.id, p.updated, p.data]]);
+  if (had) had.updated = p.updated; else this.rows.push({ row: row, id: p.id, updated: p.updated });
+};
+
+// Which photos exist, and when each was changed. Photos of items no longer on the list are removed.
+function photoIndex(items) {
+  var tab = new PhotoTab(), on = Object.create(null), index = {};
+  items.records.forEach(function (rec) { on[str(rec.v.item_id)] = true; });
+  tab.removeWhere(function (r) { return !on[r.id]; });
+  tab.rows.forEach(function (r) { index[r.id] = r.updated; });
+  return index;
+}
+
+function photos(req) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var tab = new PhotoTab(), put = req.put || [], del = (req.del || []).map(String), on = Object.create(null);
+    if (put.length) new Table('items').records.forEach(function (rec) { on[str(rec.v.item_id)] = true; });
+    put.forEach(function (p) {
+      var data = String(p.data || ''), id = String(p.id || '');
+      if (data.length > 49000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+\/]+=*$/.test(data) || !num(p.updated)) throw new Error('A photo could not be saved.');
+      if (on[id]) tab.save({ id: id, updated: num(p.updated), data: data }); // skipped if the item was deleted on another phone
+    });
+    if (del.length) tab.removeWhere(function (r) { return del.indexOf(r.id) >= 0; });
+    SpreadsheetApp.flush();
+    var out = (req.get || []).slice(0, 10).map(function (id) { return tab.find(String(id)); }).filter(Boolean).map(function (r) {
+      return { id: r.id, updated: r.updated, data: String(tab.sh.getRange(r.row, 3).getValue()) };
+    });
+    return { ok: true, photos: out };
   } finally {
     lock.releaseLock();
   }

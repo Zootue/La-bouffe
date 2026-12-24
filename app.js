@@ -51,6 +51,7 @@ function saveLocal(purchasesToo) {
 // changes: [{ t, id, v }] or [{ t, id, del: true }]
 function commit(changes) {
   changes.forEach(function (c) {
+    if (c.del && c.t === 'items') dropPhoto(c.id);
     if (c.del) delete D[c.t][c.id]; else D[c.t][c.id] = c.v;
     outbox[c.t + '|' + c.id] = c.del ? { t: c.t, id: c.id, del: true, seq: ++seq } : { t: c.t, id: c.id, v: c.v, seq: ++seq };
   });
@@ -69,6 +70,59 @@ function sectionFor(name) {
   return r && SECTIONS.indexOf(r.section) >= 0 ? r.section : autoSection(name);
 }
 function sectionOf(r) { return SECTIONS.indexOf(r.section) >= 0 ? r.section : 'Other'; }
+
+/* ---------- item photos ---------- */
+// One photo per item (photos.js keeps them on the phone). They travel apart from the other data,
+// a few at a time, so everyday syncing stays quick. photosOn: does the Sheet's script store photos?
+var P = {}, photoUrls = {}, photosOn = null;
+function photoUrl(id) {
+  var r = P[id]; if (!r || r.del) return '';
+  if (!photoUrls[id]) photoUrls[id] = PhotoStore.toUrl(r.data);
+  return photoUrls[id];
+}
+function forgetUrl(id) { if (photoUrls[id]) URL.revokeObjectURL(photoUrls[id]); delete photoUrls[id]; }
+function keepPhoto(r) { P[r.id] = r; forgetUrl(r.id); return PhotoStore.put(r).catch(function () { storageFull = true; renderSync(); }); }
+function dropPhoto(id) { if (!P[id]) return; delete P[id]; forgetUrl(id); PhotoStore.remove(id).catch(function () {}); }
+function setPhoto(id, data) { // data: '' removes the photo
+  if (data) keepPhoto({ id: id, updated: Date.now(), data: data, dirty: true });
+  else if (P[id]) keepPhoto({ id: id, updated: Date.now(), del: true, dirty: true });
+}
+function dirtyPhotos() { return Object.keys(P).filter(function (id) { return P[id].dirty; }); }
+function unsent() { return Object.keys(outbox).length + dirtyPhotos().length; }
+function loadPhotos() {
+  return PhotoStore.all().then(function (rows) {
+    Object.keys(photoUrls).forEach(forgetUrl);
+    P = {}; rows.forEach(function (r) { P[r.id] = r; });
+    renderAll();
+  }).catch(function () {}); // no photo storage in this browser: photos last until the app is closed
+}
+var photosReady = loadPhotos();
+// index: { item id: updated } for every photo in the Sheet; undefined from a script without photos.
+function syncPhotos(index, asked) {
+  photosOn = !!index;
+  Object.keys(P).forEach(function (id) { if (!D.items[id] || (index && !P[id].dirty && !index[id])) dropPhoto(id); });
+  if (!index) return;
+  var send = dirtyPhotos(), get = Object.keys(index).filter(function (id) { return D.items[id] && !(P[id] && (P[id].dirty || P[id].updated === index[id])); });
+  function next() {
+    var some = send.splice(0, 5).map(function (id) { return P[id]; }).filter(Boolean), want = some.length ? [] : get.splice(0, 10);
+    if (!some.length && !want.length) return;
+    return call({
+      action: 'photos', token: asked, get: want, del: some.filter(function (r) { return r.del; }).map(function (r) { return r.id; }),
+      put: some.filter(function (r) { return !r.del; }).map(function (r) { return { id: r.id, updated: r.updated, data: r.data }; })
+    }).then(function (res) {
+      if (token() !== asked) return;
+      if (!res.ok) throw new Error(res.error || 'Photos were not saved.');
+      some.forEach(function (r) { // unless it was changed again while sending
+        if (P[r.id] !== r) return;
+        if (r.del) dropPhoto(r.id); else { r.dirty = false; PhotoStore.put(r).catch(function () {}); }
+      });
+      (res.photos || []).forEach(function (r) { if (D.items[r.id] && !(P[r.id] && P[r.id].dirty)) keepPhoto({ id: r.id, updated: r.updated, data: r.data, dirty: false }); });
+      renderAll();
+      return next();
+    });
+  }
+  return next();
+}
 
 /* ---------- sync with the Google Sheet ---------- */
 var syncTimer, busy = false, again = false, trouble = '', wait = 0, lastSync = 0;
@@ -100,7 +154,8 @@ function sync() {
     Object.keys(fresh).forEach(function (t) { (res.data[t] || []).forEach(function (r) { fresh[t][r.id] = r; }); });
     Object.keys(outbox).forEach(function (k) { var o = outbox[k]; if (o.del) delete fresh[o.t][o.id]; else fresh[o.t][o.id] = o.v; });
     D = fresh; trouble = ''; wait = 0; lastSync = Date.now();
-    saveLocal(true);
+    saveLocal(true); renderAll();
+    return photosReady.then(function () { if (token() === asked) return syncPhotos(res.photos, asked); });
   }).catch(function (e) {
     trouble = e.message; wait = Math.min(120000, wait ? wait * 2 : 8000);
   }).then(function () {
@@ -110,7 +165,7 @@ function sync() {
   });
 }
 function renderSync() {
-  var n = Object.keys(outbox).length, el = $('sync'), b = $('banner'), t = '', warn = false, msg = '';
+  var n = photosOn ? unsent() : Object.keys(outbox).length, el = $('sync'), b = $('banner'), t = '', warn = false, msg = '';
   if (!API) t = 'On this phone only';
   else if (!token()) {
     t = 'Not signed in'; warn = true;
@@ -127,7 +182,7 @@ function renderSync() {
 $('sync').onclick = function () { if (API && !token()) openSignIn(); else sync(); };
 window.addEventListener('online', function () { sync(); });
 document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') sync(); });
-window.addEventListener('storage', function (e) { if (!e.key || e.key.indexOf('laBouffe.') === 0) { loadLocal(); renderAll(); } });
+window.addEventListener('storage', function (e) { if (!e.key || e.key.indexOf('laBouffe.') === 0) { loadLocal(); renderAll(); loadPhotos(); } });
 
 /* ---------- sign-in ---------- */
 function openSignIn() { $('sgPass').value = ''; $('sgMsg').textContent = ''; openSheet('signSheet'); setTimeout(function () { $('sgPass').focus(); }, 30); }
@@ -146,10 +201,11 @@ onSubmit('signSheet', function () {
     .then(function () { btn.disabled = false; });
 });
 function renderAccount() {
-  var el = $('account'), n = Object.keys(outbox).length;
+  var el = $('account'), n = unsent(), waiting = photosOn ? n : Object.keys(outbox).length;
   if (!API) { el.innerHTML = '<div class="fld">Google Sheet</div><div class="mini">Not linked yet. Your list and purchases are kept on this phone only.</div>'; return; }
   if (!token()) { el.innerHTML = '<div class="fld">Google Sheet</div><div class="actions" style="margin-top:8px"><button class="btn primary" data-signin>Sign in</button></div>'; return; }
-  el.innerHTML = '<div class="fld">Google Sheet</div><div class="mini">' + (n ? plural(n, 'change') + ' waiting to be saved.' : 'Everything is saved.') + '</div>' +
+  el.innerHTML = '<div class="fld">Google Sheet</div><div class="mini">' + (waiting ? plural(waiting, 'change') + ' waiting to be saved.' : photosOn === false && n ? 'Your list is saved.' : 'Everything is saved.') +
+    (photosOn === false ? '<br>Photos stay on this phone only until the Sheet\'s script is updated.' : '') + '</div>' +
     '<div class="actions" style="margin-top:10px"><button class="btn" id="outOne">Sign out this phone</button><button class="btn" id="outAll">Sign out all devices</button></div>' +
     '<div class="mini">Signing out clears the list from this phone. It stays in your Google Sheet.</div>';
   $('outOne').onclick = function () { armed(this, n ? 'Lose ' + plural(n, 'unsaved change') + '?' : 'Tap again to sign out', clearPhone); };
@@ -162,6 +218,7 @@ function renderAccount() {
 }
 function clearPhone() {
   Object.keys(KEY).forEach(function (k) { localStorage.removeItem(KEY[k]); });
+  Object.keys(photoUrls).forEach(forgetUrl); P = {}; photosOn = null; PhotoStore.clear().catch(function () {});
   D = empty(); outbox = {}; trouble = ''; lastSync = 0; clearTimeout(syncTimer); renderAll();
 }
 // First tap asks, second tap acts.
@@ -199,7 +256,7 @@ function renderList() {
   if (!items.length) {
     $('listBody').innerHTML = list('items').length
       ? '<div class="blank"><h3>Nothing for this store</h3>Switch to All stores, or add an item above.</div>'
-      : '<div class="blank"><h3>Your list is empty</h3>Type an item above and press Add. It goes into its store section by itself. Tap an item to change its section, quantity, price or stores.</div>';
+      : '<div class="blank"><h3>Your list is empty</h3>Type an item above and press Add. It goes into its store section by itself. Tap an item to change its section, quantity, price or stores, or add a photo.</div>';
     return;
   }
   SECTIONS.forEach(function (sec) {
@@ -209,9 +266,10 @@ function renderList() {
     var priced = g.filter(function (i) { return i.price != null; });
     html += '<div class="section"><div class="aisle"><h2>' + esc(sec) + '</h2><span class="meta">' + plural(g.length, 'item') + (priced.length ? ' · <span class="mono">' + money(sum(priced, cents)) + '</span>' : '') + '</span></div><div class="rows">';
     g.forEach(function (it) {
-      var tags = it.storeIds.map(store).filter(Boolean), id = esc(it.id), many = it.qty !== 1;
-      html += '<div class="row' + (it.inCart ? ' done' : '') + '">' +
+      var tags = it.storeIds.map(store).filter(Boolean), id = esc(it.id), many = it.qty !== 1, pic = photoUrl(it.id);
+      html += '<div class="row' + (it.inCart ? ' done' : '') + (pic ? ' pic' : '') + '">' +
         '<button class="cb" role="checkbox" aria-checked="' + !!it.inCart + '" aria-label="In cart: ' + esc(it.name) + '" data-toggle="' + id + '"><i>' + (it.inCart ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><path d="M5 12l5 5 9-10"/></svg>' : '') + '</i></button>' +
+        (pic ? '<button class="thumb" data-photo="' + id + '" aria-label="Photo of ' + esc(it.name) + '"><img src="' + pic + '" alt="" decoding="sync"></button>' : '') +
         '<button class="rowmain" data-edit="' + id + '"><div class="nm">' + esc(it.name) + (many ? ' <span>× ' + qtyTxt(it.qty) + '</span>' : '') + '</div>' +
         (tags.length || (many && it.price != null) ? '<div class="sub">' + tags.map(function (t) { return '<span class="stag">' + esc(t.name) + '</span>'; }).join('') + (many && it.price != null ? '<span>' + money(it.price * 100) + ' each</span>' : '') + '</div>' : '') + '</button>' +
         '<button class="ptag' + (it.price == null ? ' none' : '') + '" data-edit="' + id + '" data-price aria-label="Price for ' + esc(it.name) + '">' + (it.price == null ? '+ price' : money(cents(it))) + '</button></div>';
@@ -224,6 +282,7 @@ $('storeChips').onclick = function (e) { var b = e.target.closest('[data-filter]
 $('listBody').onclick = function (e) {
   var t = e.target.closest('[data-toggle]'), ed = e.target.closest('[data-edit]');
   if (t && D.items[t.dataset.toggle]) { var it = D.items[t.dataset.toggle]; put('items', Object.assign({}, it, { inCart: !it.inCart })); }
+  else if (e.target.closest('[data-photo]')) openPhoto(e.target.closest('[data-photo]').dataset.photo);
   else if (ed) openItem(ed.dataset.edit, 'price' in ed.dataset);
 };
 function renderCart() {
@@ -290,14 +349,39 @@ document.addEventListener('click', function (e) {
 });
 
 /* ---------- pop-up sheets ---------- */
-var SHEETS = ['itemSheet', 'tripSheet', 'purSheet', 'signSheet'], editing = null;
+var SHEETS = ['itemSheet', 'photoSheet', 'tripSheet', 'purSheet', 'signSheet'], editing = null;
 function openSheet(id) { closeSheets(); $(id).hidden = false; }
-function closeSheets() { SHEETS.forEach(function (s) { $(s).hidden = true; }); $('isScan').innerHTML = ''; }
+function closeSheets() { SHEETS.forEach(function (s) { $(s).hidden = true; }); $('isScan').innerHTML = ''; photoRun++; }
 function onSubmit(id, fn) { $(id).querySelector('form').onsubmit = function (e) { e.preventDefault(); fn(); }; }
 document.addEventListener('click', function (e) { if (e.target.matches('[data-close]') || e.target.classList.contains('scrim')) closeSheets(); });
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSheets(); });
 function sectionOptions(sel) { return SECTIONS.map(function (c) { return '<option' + (c === sel ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join(''); }
 function storeOptions(sel, none) { return '<option value="">' + esc(none || 'No store') + '</option>' + stores().map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === sel ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join(''); }
+
+/* an item's photo: chosen in the Edit item sheet, kept when the sheet is saved */
+var newPhoto = null, photoRun = 0; // newPhoto: null = unchanged, '' = remove, else the new picture
+function openPhoto(id) {
+  if (!D.items[id] || !photoUrl(id)) return;
+  editing = id; $('phTitle').textContent = D.items[id].name; $('phImg').src = photoUrl(id); $('phImg').alt = 'Photo of ' + D.items[id].name;
+  openSheet('photoSheet');
+}
+$('phEdit').onclick = function () { openItem(editing); };
+function renderPhoto(note) {
+  var src = newPhoto === null ? photoUrl(editing) : newPhoto;
+  $('isPhoto').hidden = $('isPhotoDel').hidden = !src;
+  if (src) $('isPhoto').src = src; else $('isPhoto').removeAttribute('src');
+  $('isPhotoNote').textContent = note || '';
+}
+$('isPhotoCam').onclick = function () { $('photoCam').value = ''; $('photoCam').click(); };
+$('isPhotoPick').onclick = function () { $('photoPick').value = ''; $('photoPick').click(); };
+$('isPhotoDel').onclick = function () { newPhoto = ''; renderPhoto(); };
+$('photoCam').onchange = $('photoPick').onchange = function () {
+  var f = this.files && this.files[0]; if (!f) return;
+  var run = ++photoRun; $('isSave').disabled = true; $('isPhotoNote').textContent = 'Preparing the photo…';
+  PhotoStore.shrink(f).then(function (data) { if (run === photoRun) { newPhoto = data; renderPhoto(); } })
+    .catch(function () { if (run === photoRun) renderPhoto('That photo could not be opened. Try another one.'); })
+    .then(function () { if (run === photoRun) $('isSave').disabled = false; });
+};
 
 /* edit an item */
 var picked = [];
@@ -307,6 +391,7 @@ function openItem(id, price) {
   $('isName').value = it.name; $('isQty').value = qtyTxt(it.qty); $('isPrice').value = it.price == null ? '' : it.price.toFixed(2);
   $('isCat').innerHTML = sectionOptions(sectionOf(it));
   picked = it.storeIds.filter(store); renderPicked(); sectionNote();
+  newPhoto = null; $('isSave').disabled = false; renderPhoto();
   openSheet('itemSheet');
   if (price) setTimeout(function () { $('isPrice').focus(); }, 30);
 }
@@ -333,6 +418,7 @@ onSubmit('itemSheet', function () {
   var rule = D.sections[key];
   if (key && sec !== autoSection(name)) { if (!rule || rule.section !== sec) changes.push({ t: 'sections', id: key, v: { id: key, section: sec } }); }
   else if (rule) changes.push({ t: 'sections', id: key, del: true });
+  if (newPhoto !== null) setPhoto(it.id, newPhoto);
   closeSheets(); commit(changes);
 });
 $('isDel').onclick = function () { armed(this, 'Tap again to delete', function () { closeSheets(); commit([{ t: 'items', id: editing, del: true }]); }); };

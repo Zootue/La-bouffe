@@ -36,6 +36,8 @@
       <button class="btn primary">Add</button>
     </form>
     <input type="file" id="camInput" accept="image/*" capture="environment" hidden>
+    <input type="file" id="photoCam" accept="image/*" capture="environment" hidden>
+    <input type="file" id="photoPick" accept="image/*" hidden>
     <div id="addScan"></div>
     <div class="hint" id="addHint"></div>
     <div class="chips" id="storeChips"></div>
@@ -85,6 +87,16 @@
   </div>
   <button type="button" class="btn" id="isCam" style="margin-top:10px">Read price with camera</button>
   <div id="isScan"></div>
+  <div class="fld">Photo</div>
+  <div class="photo">
+    <img id="isPhoto" alt="Photo of this item" hidden>
+    <div class="togs">
+      <button type="button" class="btn" id="isPhotoCam">Take photo</button>
+      <button type="button" class="btn" id="isPhotoPick">Choose from phone</button>
+      <button type="button" class="btn danger" id="isPhotoDel" hidden>Remove photo</button>
+    </div>
+  </div>
+  <div class="mini" id="isPhotoNote" role="status"></div>
   <label class="fld">Store section<select id="isCat"></select></label>
   <div class="mini" id="isCatNote"></div>
   <div class="fld">Buy at</div>
@@ -93,9 +105,18 @@
   <div class="foot">
     <button type="button" class="btn danger" id="isDel">Delete</button><span class="sp"></span>
     <button type="button" class="btn ghost" data-close>Cancel</button>
-    <button class="btn primary">Save</button>
+    <button class="btn primary" id="isSave">Save</button>
   </div>
 </form></div>
+
+<div class="scrim" id="photoSheet" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="phTitle">
+  <h2 id="phTitle"></h2>
+  <img id="phImg" class="big" alt="">
+  <div class="foot">
+    <button type="button" class="btn" id="phEdit">Edit item</button><span class="sp"></span>
+    <button type="button" class="btn primary" data-close>Close</button>
+  </div>
+</div></div>
 
 <div class="scrim" id="tripSheet" hidden><form class="sheet" role="dialog" aria-modal="true" aria-labelledby="tsTitle">
   <h2 id="tsTitle">Finish trip</h2>
@@ -147,6 +168,7 @@
 <script src="config.js"></script>
 <script src="sections.js"></script>
 <script src="price-reader.js"></script>
+<script src="photos.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 // Keeps the app on the phone so it opens with no signal. Raise VERSION with every release.
-var VERSION = 'v2';
-var APP = ['./', 'index.html', 'app.css', 'sections.js', 'price-reader.js', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
+var VERSION = 'v3';
+var APP = ['./', 'index.html', 'app.css', 'sections.js', 'price-reader.js', 'photos.js', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'fonts/barlow-condensed-latin-700-normal.woff2', 'fonts/ibm-plex-mono-latin-600-normal.woff2', 'fonts/public-sans-latin-wght-normal.woff2'];
 // The price reader is large and rarely changes, so it has its own cache.
 var OCR_CACHE = 'la-bouffe-ocr-1';

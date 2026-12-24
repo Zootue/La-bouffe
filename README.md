@@ -4,7 +4,8 @@ Grocery list sorted by store section, tagged by store, with prices (typed or rea
 and a daily, weekly or monthly cost report.
 
 - **App:** `index.html`, `app.css`, `app.js`; `sections.js` (which words go in which store section);
-  `price-reader.js` and `ocr/` (reads price tags on the phone; photos are never uploaded); `sw.js` (opens with no signal).
+  `price-reader.js` and `ocr/` (reads price tags on the phone; price-tag photos are never uploaded);
+  `photos.js` (item photos: shrinks them and keeps them on the phone); `sw.js` (opens with no signal).
 - **Data:** the Google Sheet "La bouffe Data", through the Apps Script in `apps-script/Code.gs`.
   The phone keeps a copy and sends changes when it has a connection. No data is stored in this repository.
 - **Settings:** `config.js` holds the Apps Script web app address.
@@ -24,6 +25,12 @@ When app files change: raise `VERSION` in `sw.js`, or phones keep the old copy.
 ## Sign-in
 
 One passcode. A device stays signed in for 30 days. Five wrong tries lock sign-in for 15 minutes.
+
+## Item photos
+
+Tap an item › **Take photo** or **Choose from phone**. One photo per item. It is shrunk to a small JPEG
+without location details, kept on the phone, and saved in the Sheet's **Photos** tab so other signed-in devices see it.
+The photo is deleted when its item leaves the list.
 
 ## Sheet rules
 
