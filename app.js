@@ -328,9 +328,9 @@ $('camInput').onchange = function () {
   var dismiss = '<button type="button" class="btn ghost" data-scan="x">Dismiss</button>';
   show('Reading the photo…');
   PriceReader.read(f).then(function (found) {
-    if (!found.length) { show('No price found. Fill the photo with the price and hold steady, or type the price.<div class="picks">' + dismiss + '</div>'); return; }
+    if (!found.length) { show('No price found. Get closer so the price tag fills most of the photo, and hold steady, or type the price.<div class="picks">' + dismiss + '</div>'); return; }
     show('Tap the price that matches the tag:<div class="picks">' + found.map(function (p) {
-      var note = p.per === 'lb' ? 'per lb' : p.per === 'oz' ? 'unit price?' : p.per || (p.sure ? '' : 'check the dot');
+      var note = p.per === 'lb' ? 'per lb' : p.per === 'oz' ? 'unit price?' : p.per || (p.sure ? '' : 'double-check');
       return '<button type="button" class="pick" data-scan="' + p.price.toFixed(2) + '">$' + p.price.toFixed(2) + (note ? '<small>' + esc(note) + '</small>' : '') + '</button>';
     }).join('') + dismiss + '</div>');
   }).catch(function (e) {
