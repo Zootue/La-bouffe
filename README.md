@@ -26,6 +26,11 @@ When app files change: raise `VERSION` in `sw.js`, or phones keep the old copy.
 
 One passcode. A device stays signed in for 30 days. Five wrong tries lock sign-in for 15 minutes.
 
+## Item order
+
+Drag the two lines at the right of an item to move it within its section. New items go last, and ticked items stay below unticked ones.
+The order is kept in the List tab's **created** column (lowest first), so a moved item's number is no longer the time it was added.
+
 ## Item photos
 
 Tap an item › **Take photo** or **Choose from phone**. One photo per item. It is shrunk to a small JPEG

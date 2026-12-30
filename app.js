@@ -247,6 +247,7 @@ function visible() {
 }
 function renderList() {
   if (view !== 'list') return;
+  if (drag) return; // a sync that lands mid-drag waits; dropping the item draws the list again
   if (filter && !store(filter)) filter = '';
   var all = stores(), st = store(filter), items = visible(), html = '';
   $('storeChips').innerHTML = all.length ? [{ id: '', name: 'All stores' }].concat(all).map(function (s) {
@@ -256,24 +257,26 @@ function renderList() {
   if (!items.length) {
     $('listBody').innerHTML = list('items').length
       ? '<div class="blank"><h3>Nothing for this store</h3>Switch to All stores, or add an item above.</div>'
-      : '<div class="blank"><h3>Your list is empty</h3>Type an item above and press Add. It goes into its store section by itself. Tap an item to change its section, quantity, price or stores, or add a photo.</div>';
+      : '<div class="blank"><h3>Your list is empty</h3>Type an item above and press Add. It goes into its store section by itself. Tap an item to change its section, quantity, price or stores, or add a photo. Drag the two lines at the right of an item to move it up or down in its section.</div>';
     return;
   }
   sectionOrder(filter).forEach(function (sec) {
     var g = items.filter(function (i) { return sectionOf(i) === sec; });
     if (!g.length) return;
     g.sort(function (a, b) { return (a.inCart ? 1 : 0) - (b.inCart ? 1 : 0) || a.created - b.created; });
+    var ticked = g.filter(function (i) { return i.inCart; }).length;
     var priced = g.filter(function (i) { return i.price != null; });
     html += '<div class="section"><div class="aisle"><h2>' + esc(sec) + '</h2><span class="meta">' + plural(g.length, 'item') + (priced.length ? ' · <span class="mono">' + money(sum(priced, cents)) + '</span>' : '') + '</span></div><div class="rows">';
     g.forEach(function (it) {
       var tags = it.storeIds.map(store).filter(Boolean), id = esc(it.id), many = it.qty !== 1, pic = photoUrl(it.id);
       var labels = tags.length ? tags.map(function (t) { return t.name; }) : all.length ? ['All Stores'] : [];
-      html += '<div class="row' + (it.inCart ? ' done' : '') + (pic ? ' pic' : '') + '">' +
+      html += '<div class="row' + (it.inCart ? ' done' : '') + (pic ? ' pic' : '') + '" data-row="' + id + '">' +
         '<button class="cb" role="checkbox" aria-checked="' + !!it.inCart + '" aria-label="In cart: ' + esc(it.name) + '" data-toggle="' + id + '"><i>' + (it.inCart ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><path d="M5 12l5 5 9-10"/></svg>' : '') + '</i></button>' +
         (pic ? '<button class="thumb" data-photo="' + id + '" aria-label="Photo of ' + esc(it.name) + '"><img src="' + pic + '" alt="" decoding="sync"></button>' : '') +
         '<button class="rowmain" data-edit="' + id + '"><div class="nm">' + esc(it.name) + (many ? ' <span>× ' + qtyTxt(it.qty) + '</span>' : '') + '</div>' +
         (labels.length || (many && it.price != null) ? '<div class="sub">' + labels.map(function (t) { return '<span class="stag">' + esc(t) + '</span>'; }).join('') + (many && it.price != null ? '<span>' + money(it.price * 100) + ' each</span>' : '') + '</div>' : '') + '</button>' +
-        '<button class="ptag' + (it.price == null ? ' none' : '') + '" data-edit="' + id + '" data-price aria-label="Price for ' + esc(it.name) + '">' + (it.price == null ? '+ price' : money(cents(it))) + '</button></div>';
+        '<button class="ptag' + (it.price == null ? ' none' : '') + '" data-edit="' + id + '" data-price aria-label="Price for ' + esc(it.name) + '">' + (it.price == null ? '+ price' : money(cents(it))) + '</button>' +
+        ((it.inCart ? ticked : g.length - ticked) > 1 ? '<button class="grip" data-move="' + id + '" aria-label="Move ' + esc(it.name) + '. Drag, or use the up and down arrow keys."><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 8h14M5 16h14"/></svg></button>' : '<span></span>') + '</div>';
     });
     html += '</div></div>';
   });
@@ -286,6 +289,83 @@ $('listBody').onclick = function (e) {
   else if (e.target.closest('[data-photo]')) openPhoto(e.target.closest('[data-photo]').dataset.photo);
   else if (ed) openItem(ed.dataset.edit, 'price' in ed.dataset);
 };
+
+/* ---------- move an item within its section ---------- */
+// The order is each item's "created" number, which already syncs with the Sheet: a moved item gets
+// a number between its new neighbours. Ticked items stay below unticked ones.
+var drag = null;
+function bySort(a, b) { return a.created - b.created; }
+function peers(row) { // the rows this one can trade places with
+  return Array.from(row.parentNode.children).filter(function (x) { return x.classList.contains('done') === row.classList.contains('done'); });
+}
+function moveItem(id, prev, next) { // prev, next: ids of the items shown above and below the new place
+  var it = D.items[id]; if (!it) return;
+  // Items hidden by the store filter count too, so they keep their places.
+  var all = list('items').filter(function (i) { return i.id !== id && sectionOf(i) === sectionOf(it); }).sort(bySort);
+  var ids = all.map(function (i) { return i.id; }), at = next ? ids.indexOf(next) : ids.indexOf(prev) + 1;
+  if (at < 0 || (!next && !at)) return; // the neighbour left the list meanwhile
+  var lo = at ? all[at - 1].created : null, hi = at < all.length ? all[at].created : null, n;
+  if (hi == null) n = Math.max(Date.now(), lo + 1);
+  else if (lo == null) n = hi - 60000;
+  else n = Math.floor((lo + hi) / 2);
+  if (lo == null || hi == null || (n > lo && n < hi)) { put('items', Object.assign({}, it, { created: n })); return; }
+  all.splice(at, 0, it); // no room between the two: space the whole section out again
+  var end = Math.max.apply(null, all.map(function (i) { return i.created; }));
+  commit(all.map(function (i, k) { return { t: 'items', id: i.id, v: Object.assign({}, i, { created: end - (all.length - 1 - k) * 60000 }) }; }));
+}
+function moveTo(id, others, to) { moveItem(id, others[to - 1], others[to]); }
+$('listBody').addEventListener('pointerdown', function (e) {
+  var grip = e.target.closest('[data-move]'); if (!grip || drag || e.button || !e.isPrimary) return;
+  var row = grip.closest('.row'), rows = peers(row), boxes = rows.map(function (x) { var b = x.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, mid: (b.top + b.bottom) / 2 }; });
+  var from = rows.indexOf(row);
+  drag = { id: grip.dataset.move, pointer: e.pointerId, row: row, rows: rows, boxes: boxes, from: from, to: from, y0: e.clientY, y: e.clientY, scroll0: window.scrollY, moved: false,
+    ceil: document.querySelector('header.top').getBoundingClientRect().bottom, floor: $('cartbar').getBoundingClientRect().top };
+  try { grip.setPointerCapture(e.pointerId); } catch (x) {}
+  row.classList.add('drag'); row.parentNode.classList.add('sorting');
+  drag.frame = requestAnimationFrame(dragScroll);
+});
+function dragDraw() {
+  var d = drag, me = d.boxes[d.from], dy = d.y - d.y0 + window.scrollY - d.scroll0;
+  if (Math.abs(dy) > 4) d.moved = true;
+  dy = Math.max(d.boxes[0].top - me.top, Math.min(d.boxes[d.boxes.length - 1].bottom - me.bottom, dy)); // never leaves its section
+  var tall = me.bottom - me.top; d.to = d.from;
+  d.rows.forEach(function (x, i) {
+    if (i === d.from) { x.style.transform = 'translateY(' + dy + 'px)'; return; }
+    var up = i > d.from && me.bottom + dy > d.boxes[i].mid, down = i < d.from && me.top + dy < d.boxes[i].mid;
+    if (up) d.to++; if (down) d.to--;
+    x.style.transform = up ? 'translateY(' + -tall + 'px)' : down ? 'translateY(' + tall + 'px)' : '';
+  });
+}
+function dragScroll() { // scrolls while the item is held near the top or bottom of the screen
+  if (!drag) return;
+  var first = drag.boxes[0].top + drag.scroll0 - window.scrollY, last = drag.boxes[drag.boxes.length - 1].bottom + drag.scroll0 - window.scrollY;
+  var step = drag.y < drag.ceil + 50 && first < drag.ceil + 10 ? -8 : drag.y > drag.floor - 50 && last > drag.floor - 10 ? 8 : 0;
+  if (step && drag.moved) { window.scrollBy(0, step); dragDraw(); }
+  drag.frame = requestAnimationFrame(dragScroll);
+}
+function dragEnd(e, keep) {
+  if (!drag || drag.done || e.pointerId !== drag.pointer) return;
+  var d = drag; d.done = true; cancelAnimationFrame(d.frame);
+  // Redraw once the touch has finished, so the handle isn't removed while the finger is still on it.
+  setTimeout(function () {
+    drag = null;
+    if (keep && d.to !== d.from) moveTo(d.id, d.rows.map(function (x) { return x.dataset.row; }).filter(function (x) { return x !== d.id; }), d.to);
+    else if (keep && !d.moved) toast('Drag up or down to move this item');
+    renderList();
+  }, 0);
+}
+window.addEventListener('pointermove', function (e) { if (drag && !drag.done && e.pointerId === drag.pointer) { drag.y = e.clientY; dragDraw(); } });
+window.addEventListener('pointerup', function (e) { dragEnd(e, true); });
+window.addEventListener('pointercancel', function (e) { dragEnd(e, false); });
+$('listBody').addEventListener('keydown', function (e) {
+  var grip = e.target.closest('[data-move]'), by = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (!grip || !by || drag) return;
+  e.preventDefault();
+  var row = grip.closest('.row'), id = grip.dataset.move, ids = peers(row).map(function (x) { return x.dataset.row; }), to = ids.indexOf(id) + by;
+  if (to < 0 || to >= ids.length) return;
+  moveTo(id, ids.filter(function (x) { return x !== id; }), to);
+  var again = Array.from(document.querySelectorAll('[data-move]')).filter(function (x) { return x.dataset.move === id; })[0]; if (again) again.focus();
+});
+
 function renderCart() {
   var bar = $('cartbar'), inCart = visible().filter(function (i) { return i.inCart; });
   bar.hidden = view !== 'list' || !list('items').length;

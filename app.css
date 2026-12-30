@@ -69,9 +69,13 @@ header.top{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(12p
 .aisle h2{margin:0;font:700 17px/1.1 var(--f-display);letter-spacing:.08em;text-transform:uppercase}
 .aisle .meta{font-size:12px}
 .rows{background:var(--surface);border:1px solid var(--line);border-top:0;border-radius:0 0 6px 6px}
-.row{display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:4px;padding:4px 10px 4px 2px;border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:44px 1fr auto 36px;align-items:center;gap:4px;padding:4px 2px;border-top:1px solid var(--line)}
 .row:first-child{border-top:0}
-.row.pic{grid-template-columns:44px 52px 1fr auto}
+.row.pic{grid-template-columns:44px 52px 1fr auto 36px}
+.grip{width:36px;height:44px;border:0;background:none;padding:0;display:grid;place-items:center;color:var(--muted);touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.sorting{-webkit-user-select:none;user-select:none}
+.row.drag{position:relative;z-index:2;background:var(--surface);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.28)}
+.row.drag .grip{cursor:grabbing}
 .thumb{width:44px;height:44px;padding:0;border:0;background:none;border-radius:6px}
 .thumb img{width:44px;height:44px;object-fit:cover;border-radius:6px;display:block}
 .row.done .thumb{opacity:.55}
@@ -142,4 +146,4 @@ td small{display:block;font-size:12px;color:var(--muted)}
 .check{display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:14px}
 .check input{margin-top:1px;width:20px;height:20px;flex:none}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + var(--sab));z-index:30;background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:12px;font-size:13.5px;width:max-content;max-width:calc(100% - 32px)}
-@media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
+@media (prefers-reduced-motion:no-preference){.sorting .row:not(.drag){transition:transform .15s ease}.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
